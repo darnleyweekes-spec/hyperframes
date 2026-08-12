@@ -1,0 +1,60 @@
+name: ALPHA Systems Pages
+
+on:
+  push:
+    branches: ["alpha-market-site"]
+    paths:
+      - "alpha-site/**"
+      - ".github/workflows/alpha-systems-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: alpha-systems-pages
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify standalone site contract
+        run: |
+          test -f alpha-site/index.html
+          grep -q "ALPHA SYSTEMS" alpha-site/index.html
+          grep -q "Workflow Blueprint" alpha-site/index.html
+          grep -q "Mission economics" alpha-site/index.html
+          grep -q "HyperFrames" alpha-site/index.html
+          python - <<'PY'
+          from pathlib import Path
+          html = Path('alpha-site/index.html').read_text()
+          required = ['id="pricing"', 'id="economics"', 'id="hours"', 'id="payback"']
+          missing = [item for item in required if item not in html]
+          if missing:
+              raise SystemExit(f'Missing required site markers: {missing}')
+          print('ALPHA Systems static contract OK')
+          PY
+
+  deploy:
+    needs: validate
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload site artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: alpha-site
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
